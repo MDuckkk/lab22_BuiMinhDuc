@@ -1,55 +1,82 @@
 """
 Step 3 — RAGAS Evaluation
 ===========================
-TASK:
-  1. Run all 50 QA pairs through BOTH prompt versions, capturing answers + contexts
-  2. Build EvaluationDataset with SingleTurnSample objects
-  3. Evaluate with 4 RAGAS metrics: faithfulness, answer_relevancy,
-     context_recall, context_precision
-  4. Print a V1 vs V2 comparison table
-  5. Save results to data/ragas_report.json
+1. Runs all 50 QA pairs through both prompt versions
+2. Builds EvaluationDataset with SingleTurnSample objects
+3. Evaluates with 4 metrics: faithfulness, answer_relevancy,
+   context_recall, context_precision
+4. Prints V1 vs V2 comparison table
+5. Saves results to data/ragas_report.json
 
-DELIVERABLE: faithfulness ≥ 0.8 for at least one prompt version
-             + data/ragas_report.json file saved
-
-⏰ NOTE: This step takes ~20-30 minutes. Start it early!
+NOTE: This step takes ~20-30 minutes due to many LLM calls.
 """
 
 import os
-import sys
 import json
 import warnings
-warnings.filterwarnings("ignore")   # suppress RAGAS deprecation warnings
+import numpy as np
+warnings.filterwarnings("ignore")
 
 from pathlib import Path
+from dotenv import load_dotenv
 
-# ── 1. Imports ───────────────────────────────────────────────────────────────
-# TODO: import RAGAS evaluate + dataset classes
-# from ragas import evaluate, EvaluationDataset, SingleTurnSample
+# ── 1. Load env ──────────────────────────────────────────────────────────────
+load_dotenv()
 
-# TODO: import the 4 metric instances (NOT from ragas.metrics.collections)
-# from ragas.metrics import (
-#     faithfulness,
-#     answer_relevancy,
-#     context_recall,
-#     context_precision,
-# )
+os.environ["LANGCHAIN_TRACING_V2"] = "true"
+os.environ["LANGCHAIN_API_KEY"]    = os.getenv("LANGCHAIN_API_KEY", "")
+os.environ["LANGCHAIN_PROJECT"]    = os.getenv("LANGCHAIN_PROJECT", "day22-rag-lab")
+os.environ["LANGCHAIN_ENDPOINT"]   = os.getenv("LANGCHAIN_ENDPOINT", "https://api.smith.langchain.com")
 
-# TODO: import LangChain components (same as steps 1 & 2)
-# from langchain_openai import ChatOpenAI, OpenAIEmbeddings
-# from langchain_core.prompts import ChatPromptTemplate
-# from langchain_core.output_parsers import StrOutputParser
-# from langchain_community.vectorstores import FAISS
-# from langchain_text_splitters import RecursiveCharacterTextSplitter
-# from langsmith import traceable
+# ── 2. Imports ───────────────────────────────────────────────────────────────
+from langchain_openai import ChatOpenAI, OpenAIEmbeddings
+from langchain_core.prompts import ChatPromptTemplate
+from langchain_core.output_parsers import StrOutputParser
+from langchain_community.vectorstores import FAISS
+from langchain_text_splitters import RecursiveCharacterTextSplitter
+from langsmith import traceable
 
-# TODO: import numpy for averaging
-# import numpy as np
+from ragas import evaluate, EvaluationDataset, SingleTurnSample
+from ragas.metrics import Faithfulness, AnswerRelevancy, ContextRecall, ContextPrecision
+from ragas.llms import LangchainLLMWrapper
+from ragas.embeddings import LangchainEmbeddingsWrapper
 
+# ── 3. Config ────────────────────────────────────────────────────────────────
+_API_KEY   = os.getenv("OPENAI_API_KEY", "")
+_BASE_URL  = os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1")
+_MODEL     = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
+_EMB_MODEL = os.getenv("OPENAI_EMBEDDING_MODEL", "text-embedding-3-small")
 
-# ── 2. QA pairs with ground-truth answers ───────────────────────────────────
-# Each entry has a "question" and a "reference" (ground-truth answer).
-# You need BOTH to compute context_recall.
+# ── 4. Prompt templates ──────────────────────────────────────────────────────
+PROMPT_V1 = ChatPromptTemplate.from_messages([
+    (
+        "system",
+        "You are a helpful AI assistant. "
+        "Answer the user's question using ONLY the provided context. "
+        "Keep your answer concise (2-4 sentences). "
+        "If the context does not contain the answer, say: 'I don't have enough information.'\n\n"
+        "Context:\n{context}",
+    ),
+    ("human", "{question}"),
+])
+
+PROMPT_V2 = ChatPromptTemplate.from_messages([
+    (
+        "system",
+        "You are an expert AI tutor. Provide a structured, accurate answer.\n\n"
+        "Instructions:\n"
+        "1. Read the context carefully.\n"
+        "2. Identify the key facts relevant to the question.\n"
+        "3. Write a clear, well-organized answer (3-5 sentences).\n"
+        "4. State explicitly if the context lacks sufficient information.\n\n"
+        "Context:\n{context}",
+    ),
+    ("human", "{question}"),
+])
+
+PROMPTS = {"v1": PROMPT_V1, "v2": PROMPT_V2}
+
+# ── 5. QA pairs with ground-truth answers ───────────────────────────────────
 QA_PAIRS = [
     {"question": "What are the three main types of machine learning?",
      "reference": "The three main types of machine learning are supervised learning, unsupervised learning, and reinforcement learning."},
@@ -154,183 +181,151 @@ QA_PAIRS = [
 ]
 
 
-# ── 3. Prompt templates (same as step 2) ────────────────────────────────────
-# TODO: define PROMPT_V1 and PROMPT_V2 (copy from step 2)
-# SYSTEM_V1 = "..."
-# PROMPT_V1 = ChatPromptTemplate.from_messages([("system", SYSTEM_V1), ("human", "{question}")])
-
-# SYSTEM_V2 = "..."
-# PROMPT_V2 = ChatPromptTemplate.from_messages([("system", SYSTEM_V2), ("human", "{question}")])
-
-PROMPTS = {
-    "v1": None,   # TODO: replace None with PROMPT_V1
-    "v2": None,   # TODO: replace None with PROMPT_V2
-}
+# ── 6. Build vectorstore ─────────────────────────────────────────────────────
+def build_vectorstore() -> FAISS:
+    embeddings = OpenAIEmbeddings(model=_EMB_MODEL, api_key=_API_KEY, base_url=_BASE_URL)
+    text = Path("data/knowledge_base.txt").read_text(encoding="utf-8")
+    splitter = RecursiveCharacterTextSplitter(chunk_size=500, chunk_overlap=50)
+    chunks = splitter.split_text(text)
+    print(f"  Split into {len(chunks)} chunks")
+    return FAISS.from_texts(chunks, embeddings)
 
 
-# ── 4. Build vectorstore (reuse logic from step 1) ───────────────────────────
-def build_vectorstore():
-    # TODO: copy from step 1
-    pass
-
-
-# ── 5. Run RAG and capture outputs + contexts ────────────────────────────────
-# TODO: optionally add @traceable decorator
+# ── 7. Run RAG for one question ──────────────────────────────────────────────
+@traceable(name="ragas-rag-query", tags=["ragas", "step3"])
 def run_rag(retriever, llm, prompt, question: str) -> dict:
-    """
-    Run the RAG chain for one question.
-
-    IMPORTANT: return contexts as a LIST of strings, not a joined string!
-    RAGAS needs individual passage strings to compute context_recall.
-
-    Returns: {"answer": str, "contexts": list[str]}
-    """
-    # TODO: retrieve documents
-    # docs     = retriever.invoke(question)
-    # contexts = [doc.page_content for doc in docs]   # ← list of strings!
-    # ctx_str  = "\n\n".join(contexts)
-
-    # TODO: run the chain
-    # answer = (prompt | llm | StrOutputParser()).invoke({"context": ctx_str, "question": question})
-
-    # TODO: return both answer and contexts list
-    # return {"answer": answer, "contexts": contexts}
-
-    pass  # remove this line when done
+    """Returns {"answer": str, "contexts": list[str]} — contexts must be a list."""
+    docs     = retriever.invoke(question)
+    contexts = [doc.page_content for doc in docs]   # list of strings for RAGAS
+    ctx_str  = "\n\n".join(contexts)
+    answer   = (prompt | llm | StrOutputParser()).invoke(
+        {"context": ctx_str, "question": question}
+    )
+    return {"answer": answer, "contexts": contexts}
 
 
-def collect_rag_outputs(vectorstore, prompt_version: str) -> list:
-    """
-    Run all 50 QA pairs through the given prompt version.
-    Returns a list of dicts with keys: question, reference, answer, contexts.
-    """
-    # TODO: create retriever, llm, and select the right prompt
-    # retriever = vectorstore.as_retriever(search_kwargs={"k": 3})
-    # llm       = ChatOpenAI(...)
-    # prompt    = PROMPTS[prompt_version]
+def collect_rag_outputs(vectorstore: FAISS, prompt_version: str) -> list:
+    """Run all 50 QA pairs through the given prompt version."""
+    retriever = vectorstore.as_retriever(search_kwargs={"k": 3})
+    llm       = ChatOpenAI(model=_MODEL, api_key=_API_KEY, base_url=_BASE_URL)
+    prompt    = PROMPTS[prompt_version]
 
     results = []
-    print(f"\nRunning 50 questions with prompt {prompt_version} ...")
-
+    print(f"\n  Running 50 questions with prompt {prompt_version} ...")
     for i, qa in enumerate(QA_PAIRS, 1):
-        # TODO: call run_rag() and collect results
-        # out = run_rag(retriever, llm, prompt, qa["question"])
-        # results.append({
-        #     "question":  qa["question"],
-        #     "reference": qa["reference"],
-        #     "answer":    out["answer"],
-        #     "contexts":  out["contexts"],   # must be list[str]
-        # })
-        print(f"  [{i:02d}/50] {qa['question'][:60]}")
-
+        out = run_rag(retriever, llm, prompt, qa["question"])
+        results.append({
+            "question":  qa["question"],
+            "reference": qa["reference"],
+            "answer":    out["answer"],
+            "contexts":  out["contexts"],
+        })
+        print(f"    [{i:02d}/50] {qa['question'][:60]}")
     return results
 
 
-# ── 6. Build RAGAS EvaluationDataset ────────────────────────────────────────
-def build_ragas_dataset(rag_results: list):
-    """
-    Convert a list of RAG result dicts into a RAGAS EvaluationDataset.
-
-    Each SingleTurnSample needs:
-      user_input         → the question
-      response           → the generated answer
-      retrieved_contexts → list[str] of retrieved passages
-      reference          → the ground-truth answer
-    """
-    # TODO: build the dataset
-    # samples = [
-    #     SingleTurnSample(
-    #         user_input=r["question"],
-    #         response=r["answer"],
-    #         retrieved_contexts=r["contexts"],
-    #         reference=r["reference"],
-    #     )
-    #     for r in rag_results
-    # ]
-    # return EvaluationDataset(samples=samples)
-
-    pass  # remove this line when done
+# ── 8. Build RAGAS EvaluationDataset ────────────────────────────────────────
+def build_ragas_dataset(rag_results: list) -> EvaluationDataset:
+    samples = [
+        SingleTurnSample(
+            user_input=r["question"],
+            response=r["answer"],
+            retrieved_contexts=r["contexts"],
+            reference=r["reference"],
+        )
+        for r in rag_results
+    ]
+    return EvaluationDataset(samples=samples)
 
 
-# ── 7. Run RAGAS evaluation ──────────────────────────────────────────────────
+# ── 9. Run RAGAS evaluation ──────────────────────────────────────────────────
 def run_ragas_eval(rag_results: list, version: str) -> dict:
-    """
-    Evaluate RAG outputs with 4 RAGAS metrics.
-    Returns a dict: {metric_name: mean_score}
-    """
-    print(f"\n📐 Running RAGAS evaluation for prompt {version} ...")
+    """Evaluate with 4 RAGAS metrics, return {metric: mean_score}."""
+    print(f"\n  📐 Running RAGAS evaluation for prompt {version} ...")
 
-    # TODO: create the EvaluationDataset
-    # dataset = build_ragas_dataset(rag_results)
+    dataset  = build_ragas_dataset(rag_results)
+    llm_eval = LangchainLLMWrapper(
+        ChatOpenAI(model=_MODEL, api_key=_API_KEY, base_url=_BASE_URL, n=1)
+    )
+    emb_eval = LangchainEmbeddingsWrapper(
+        OpenAIEmbeddings(model=_EMB_MODEL, api_key=_API_KEY, base_url=_BASE_URL)
+    )
 
-    # TODO: create LLM and embeddings for RAGAS to use
-    # llm_eval = ChatOpenAI(...)
-    # emb_eval = OpenAIEmbeddings(...)
+    # Create fresh metric instances with the LLM/embeddings injected
+    metrics = [
+        Faithfulness(llm=llm_eval),
+        AnswerRelevancy(llm=llm_eval, embeddings=emb_eval),
+        ContextRecall(llm=llm_eval),
+        ContextPrecision(llm=llm_eval),
+    ]
 
-    # TODO: run evaluate() — this makes many LLM calls!
-    # result = evaluate(
-    #     dataset,
-    #     metrics=[faithfulness, answer_relevancy, context_recall, context_precision],
-    #     llm=llm_eval,
-    #     embeddings=emb_eval,
-    # )
+    result = evaluate(
+        dataset,
+        metrics=metrics,
+        llm=llm_eval,
+        embeddings=emb_eval,
+    )
 
-    # TODO: extract mean scores
-    # result[metric_name] → list of floats for 50 samples → take mean
-    # scores = {}
-    # for key in ["faithfulness", "answer_relevancy", "context_recall", "context_precision"]:
-    #     raw = result[key]           # list of floats
-    #     scores[key] = float(np.mean([v for v in raw if v is not None]))
+    scores = {}
+    for key in ["faithfulness", "answer_relevancy", "context_recall", "context_precision"]:
+        raw = result[key]
+        scores[key] = float(np.mean([v for v in raw if v is not None and not np.isnan(v)]))
 
-    # TODO: print and return scores
-    # for k, v in scores.items():
-    #     star = " ⭐" if k == "faithfulness" and v >= 0.8 else ""
-    #     print(f"  {k:30s}: {v:.4f}{star}")
-    # return scores
+    for k, v in scores.items():
+        star = " ⭐" if k == "faithfulness" and v >= 0.8 else ""
+        print(f"    {k:30s}: {v:.4f}{star}")
 
-    pass  # remove this line when done
+    return scores
 
 
-# ── 8. Main ─────────────────────────────────────────────────────────────────
+# ── 10. Main ─────────────────────────────────────────────────────────────────
 def main():
     print("=" * 60)
     print("  Step 3: RAGAS Evaluation")
     print("=" * 60)
+    print("  ⏰ This will take ~20-30 minutes...\n")
 
-    # TODO: build vectorstore
-    # vectorstore = build_vectorstore()
+    print("[1/5] Building vectorstore...")
+    vectorstore = build_vectorstore()
 
-    # TODO: collect outputs for V1 and V2
-    # v1_results = collect_rag_outputs(vectorstore, "v1")
-    # v2_results = collect_rag_outputs(vectorstore, "v2")
+    print("\n[2/5] Collecting RAG outputs for V1...")
+    v1_results = collect_rag_outputs(vectorstore, "v1")
 
-    # TODO: run RAGAS evaluation on both
-    # v1_scores = run_ragas_eval(v1_results, "v1")
-    # v2_scores = run_ragas_eval(v2_results, "v2")
+    print("\n[3/5] Collecting RAG outputs for V2...")
+    v2_results = collect_rag_outputs(vectorstore, "v2")
 
-    # TODO: print comparison table
-    # for metric in ["faithfulness", "answer_relevancy", "context_recall", "context_precision"]:
-    #     s1, s2 = v1_scores[metric], v2_scores[metric]
-    #     winner = "← V1" if s1 > s2 else "← V2"
-    #     print(f"  {metric:30s}: V1={s1:.4f}  V2={s2:.4f}  {winner}")
+    print("\n[4/5] Running RAGAS evaluation...")
+    v1_scores = run_ragas_eval(v1_results, "v1")
+    v2_scores = run_ragas_eval(v2_results, "v2")
 
-    # TODO: check faithfulness target
-    # best_faith = max(v1_scores["faithfulness"], v2_scores["faithfulness"])
-    # if best_faith >= 0.8:
-    #     print(f"✅ Target met: faithfulness = {best_faith:.4f}")
-    # else:
-    #     print(f"⚠️  Below target ({best_faith:.4f}). Try adjusting chunking or prompts.")
+    print("\n[5/5] Results comparison:")
+    print(f"\n  {'Metric':<30} {'V1':>8}  {'V2':>8}  Winner")
+    print("  " + "-" * 55)
+    for metric in ["faithfulness", "answer_relevancy", "context_recall", "context_precision"]:
+        s1, s2  = v1_scores[metric], v2_scores[metric]
+        winner  = "← V1" if s1 > s2 else "← V2"
+        print(f"  {metric:<30} {s1:>8.4f}  {s2:>8.4f}  {winner}")
 
-    # TODO: save JSON report to data/ragas_report.json
-    # report = {
-    #     "prompt_v1_scores": v1_scores,
-    #     "prompt_v2_scores": v2_scores,
-    #     "target_met": best_faith >= 0.8,
-    # }
-    # Path("data/ragas_report.json").write_text(json.dumps(report, indent=2))
-    # print("💾 Saved data/ragas_report.json")
+    best_faith = max(v1_scores["faithfulness"], v2_scores["faithfulness"])
+    if best_faith >= 0.8:
+        print(f"\n  ✅ Target met: faithfulness = {best_faith:.4f} (≥ 0.8)")
+    else:
+        print(f"\n  ⚠️  Below target: faithfulness = {best_faith:.4f} (< 0.8)")
 
-    pass  # remove this line when done
+    # Save report
+    Path("data").mkdir(exist_ok=True)
+    report = {
+        "prompt_v1_scores": v1_scores,
+        "prompt_v2_scores": v2_scores,
+        "target_met": best_faith >= 0.8,
+    }
+    Path("data/ragas_report.json").write_text(json.dumps(report, indent=2))
+    print("  💾 Saved data/ragas_report.json")
+
+    # Save evidence log
+    Path("evidence").mkdir(exist_ok=True)
+    Path("evidence/03_ragas_report.json").write_text(json.dumps(report, indent=2))
+    print("  💾 Saved evidence/03_ragas_report.json")
 
 
 if __name__ == "__main__":
