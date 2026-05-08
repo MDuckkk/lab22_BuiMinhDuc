@@ -1,0 +1,148 @@
+Machine Learning Fundamentals
+==============================
+
+Machine learning is a subset of artificial intelligence that enables systems to learn and improve from experience without being explicitly programmed. The three main types of machine learning are supervised learning, unsupervised learning, and reinforcement learning.
+
+Supervised learning uses labeled training data to learn a mapping from inputs to outputs. Common algorithms include linear regression, logistic regression, decision trees, random forests, and support vector machines. The model learns patterns from labeled examples and generalizes to new data.
+
+Unsupervised learning finds hidden patterns in data without labeled responses. Common techniques include clustering (k-means, hierarchical), dimensionality reduction (PCA, t-SNE), and generative models. It is used for anomaly detection, customer segmentation, and data compression.
+
+Reinforcement learning trains agents to make decisions by rewarding desired behaviors and penalizing undesired ones. An agent interacts with an environment, observes states, takes actions, and receives rewards. Applications include game playing, robotics, and recommendation systems.
+
+Overfitting occurs when a model learns the training data too well, including noise and random fluctuations, leading to poor generalization on new, unseen data. Signs include very low training error but high validation error.
+
+The bias-variance tradeoff describes the tension between two sources of error. High bias means the model is too simple and underfits the data. High variance means the model is too complex and overfits. The optimal model balances both to minimize total generalization error.
+
+Regularization techniques prevent overfitting by adding a penalty term to the loss function. L1 regularization (Lasso) adds the absolute value of weights, encouraging sparsity. L2 regularization (Ridge) adds the squared value of weights, discouraging large coefficients. Both discourage overly complex models.
+
+Cross-validation is a technique to estimate model performance on unseen data. K-fold cross-validation splits the dataset into k equal folds, trains on k-1 folds, and validates on the remaining fold, repeating k times. This provides a more reliable performance estimate than a single train/test split.
+
+Backpropagation is the algorithm used to train neural networks. It computes the gradient of the loss function with respect to each weight by applying the chain rule of calculus, propagating errors backward from the output layer to the input layer. These gradients are then used by an optimizer like SGD or Adam to update the weights.
+
+
+Neural Networks and Deep Learning
+===================================
+
+Convolutional Neural Networks (CNNs) are specialized neural networks designed for processing grid-like data such as images. They use convolutional layers to detect local features like edges and textures, pooling layers to reduce spatial dimensions, and fully connected layers for classification. CNNs are primarily used for image recognition, object detection, and video analysis.
+
+Pooling layers in CNNs reduce the spatial dimensions of feature maps, decreasing computational complexity while retaining the most important features. Max pooling takes the maximum value in each region, while average pooling takes the mean. This also provides a degree of translation invariance.
+
+Long Short-Term Memory (LSTM) networks are a type of recurrent neural network designed to address the vanishing gradient problem. They use gating mechanisms — input gate, forget gate, and output gate — that control what information is stored, discarded, or output at each time step, allowing them to learn long-range dependencies.
+
+Common activation functions in neural networks include ReLU (Rectified Linear Unit), which outputs max(0, x) and is the most widely used; sigmoid, which maps values to (0,1) and is used for binary classification; tanh, which maps values to (-1,1); and softmax, used in the output layer for multi-class classification.
+
+The transformer architecture was introduced in the paper "Attention Is All You Need" (2017). It relies entirely on self-attention mechanisms instead of recurrence or convolution, allowing it to process entire sequences in parallel. Transformers consist of an encoder and decoder, each with multi-head attention and feed-forward layers.
+
+Self-attention allows a model to weigh the importance of different words in a sequence relative to each other when encoding a particular word. For each token, it computes query, key, and value vectors, then uses dot-product attention to produce a weighted sum of values. This captures long-range dependencies efficiently.
+
+Word embeddings represent words as dense numerical vectors in a continuous vector space, where semantically similar words are geometrically close. Word2Vec, GloVe, and FastText are classic embedding methods. Modern LLMs use contextual embeddings where the same word has different representations depending on context.
+
+Transfer learning in NLP involves pre-training large models on massive text corpora to learn general language representations, then fine-tuning on specific downstream tasks with much less data. This approach dramatically reduces the data and compute needed for task-specific models.
+
+BERT (Bidirectional Encoder Representations from Transformers) uses bidirectional transformer training with two objectives: masked language modeling (predicting randomly masked tokens) and next sentence prediction. This allows BERT to capture context from both left and right of each token, making it powerful for language understanding tasks.
+
+GPT (Generative Pre-trained Transformer) uses autoregressive training to predict the next token given all previous tokens. It is trained on massive text datasets in a self-supervised manner. GPT models are decoder-only transformers and excel at text generation tasks.
+
+Instruction tuning is the process of fine-tuning pre-trained LLMs on datasets of instruction-following examples. This improves the model's ability to follow natural language instructions and align with human intent, making models more useful as assistants.
+
+RLHF (Reinforcement Learning from Human Feedback) is a technique to align LLMs with human preferences. Human raters compare model outputs and rank them; a reward model is trained on these preferences; then the LLM is fine-tuned using reinforcement learning to maximize the reward. This makes models more helpful, harmless, and honest.
+
+Chain-of-thought prompting encourages LLMs to show their reasoning step by step before giving a final answer. By including examples of step-by-step reasoning in the prompt, models perform significantly better on complex reasoning, math, and multi-step tasks.
+
+GPT-4 supports up to 128K tokens of context in its extended context version, allowing it to process very long documents, codebases, or conversation histories in a single prompt.
+
+
+Retrieval-Augmented Generation (RAG)
+======================================
+
+Retrieval-Augmented Generation (RAG) is an architecture that combines generative LLMs with retrieval from external knowledge bases. Instead of relying solely on parametric knowledge baked into model weights, RAG retrieves relevant documents at inference time and provides them as context to the LLM, producing grounded, up-to-date answers.
+
+The main components of a RAG pipeline are: a document store or vector database containing the knowledge base; an embedding model to encode queries and documents; a retriever that finds the most relevant documents given a query; and a generator (LLM) that produces an answer conditioned on the query and retrieved passages.
+
+Dense retrieval uses neural embeddings to encode both queries and documents into a shared vector space. Relevance is determined by cosine similarity or dot product between query and document vectors. This captures semantic similarity beyond keyword matching, unlike sparse methods like BM25.
+
+Chunking strategy is critical in RAG because it determines what units of text are indexed and retrieved. Chunks that are too large may include irrelevant content; chunks that are too small may lack sufficient context. Common strategies include fixed-size chunking, sentence-based chunking, semantic chunking, and hierarchical chunking.
+
+Advanced RAG techniques beyond basic retrieval include: re-ranking retrieved documents with a cross-encoder; query expansion to generate multiple query variants; HyDE (Hypothetical Document Embeddings) which generates a hypothetical answer and retrieves based on it; and iterative or multi-hop retrieval for complex questions requiring multiple reasoning steps.
+
+
+Vector Databases and Embeddings
+=================================
+
+Vector databases are specialized databases designed to store and query high-dimensional vector embeddings efficiently. They support fast approximate nearest neighbor (ANN) search, enabling semantic similarity search at scale. Popular vector databases include FAISS, Pinecone, Weaviate, Qdrant, and Chroma.
+
+FAISS (Facebook AI Similarity Search) is an open-source library developed by Meta for efficient similarity search and clustering of dense vectors. It supports both exact and approximate nearest neighbor search algorithms, including flat indexes, IVF (Inverted File Index), and HNSW. FAISS is widely used for building local vector stores in RAG pipelines.
+
+Text embeddings convert text into numerical vectors where semantically similar texts produce geometrically close vectors. Embedding models like OpenAI's text-embedding-3-small, Sentence-BERT, and E5 are trained to maximize similarity between semantically related texts. The quality of embeddings directly impacts retrieval quality in RAG.
+
+HNSW (Hierarchical Navigable Small World) is a graph-based algorithm for approximate nearest neighbor search. It builds a hierarchical graph structure where each node connects to its nearest neighbors at multiple layers. HNSW provides logarithmic-complexity search with high recall, making it one of the most popular ANN algorithms.
+
+Hybrid search combines dense vector search with sparse keyword-based search (BM25) to leverage the strengths of both approaches. The results are typically merged using Reciprocal Rank Fusion (RRF). Hybrid search often outperforms either method alone, especially for queries with specific keywords or named entities.
+
+
+LangChain Framework
+=====================
+
+LangChain is an open-source framework for building applications powered by large language models. It provides abstractions for chains (sequences of LLM calls), agents (LLMs that use tools), memory (conversation history), and data connections (document loaders, retrievers, vector stores). LangChain supports Python and JavaScript.
+
+LangChain Expression Language (LCEL) is a declarative way to compose LangChain components using the pipe operator (|). LCEL chains are lazy, support streaming, async execution, and batching out of the box. A typical LCEL chain looks like: retriever | prompt | llm | output_parser.
+
+LangGraph is an extension of LangChain for building stateful, multi-actor applications as directed graphs. Unlike linear chains, LangGraph supports cycles, conditional edges, and persistent state, making it suitable for complex agent workflows, multi-agent systems, and long-running tasks.
+
+LangChain supports several memory types for conversational applications: ConversationBufferMemory stores the full conversation history; ConversationSummaryMemory summarizes older messages to save tokens; ConversationWindowMemory keeps only the last k exchanges; and vector store memory retrieves relevant past messages by semantic similarity.
+
+LangChain retrievers are components that fetch relevant documents from a data source given a query. They abstract over various backends including FAISS, Chroma, Pinecone, Elasticsearch, and BM25. Retrievers implement a simple interface: given a string query, return a list of Document objects.
+
+
+LangSmith
+===========
+
+LangSmith is a platform developed by LangChain for debugging, testing, evaluating, and monitoring LLM applications. It provides automatic tracing of every component in a LangChain pipeline, capturing inputs, outputs, latency, token usage, and errors. LangSmith is essential for understanding and improving LLM application behavior in production.
+
+LangSmith traces capture detailed information about every step in a chain or agent execution, including: the input and output of each component, latency at each step, token counts and costs, any errors or exceptions, and custom metadata. Traces are organized hierarchically, showing parent-child relationships between components.
+
+The LangSmith Prompt Hub is a repository for storing, versioning, and sharing prompt templates. Teams can push prompts with version tags, pull specific versions for use in applications, and compare prompt performance across versions. The Prompt Hub supports A/B testing workflows and easy rollback to previous prompt versions.
+
+LangSmith helps monitor production LLM applications by providing dashboards with latency percentiles, error rates, token costs, and throughput metrics. Users can annotate traces with feedback, create datasets from production traces for evaluation, and set up automated evaluations to catch regressions.
+
+LangSmith datasets are collections of example inputs and expected outputs used for systematic evaluation. They allow teams to compare model versions, prompt changes, or retrieval strategies on a consistent benchmark. Datasets can be created manually or by sampling from production traces.
+
+To enable LangSmith tracing, set the environment variables: LANGCHAIN_TRACING_V2=true, LANGCHAIN_API_KEY=your-key, LANGCHAIN_PROJECT=your-project-name. The @traceable decorator from the langsmith package can be used to trace any Python function, not just LangChain components.
+
+
+RAGAS Evaluation Framework
+============================
+
+RAGAS (Retrieval Augmented Generation Assessment) is an open-source framework for evaluating RAG pipelines. It provides LLM-based, reference-free metrics that assess different aspects of RAG quality without requiring human annotations for every sample. RAGAS metrics are computed using an LLM as a judge.
+
+Faithfulness measures whether the generated answer is factually consistent with the retrieved context. RAGAS computes faithfulness by extracting atomic claims from the answer and checking whether each claim can be inferred from the retrieved context using an LLM. A faithfulness score of 1.0 means every claim is supported by the context.
+
+Answer relevancy measures how well the generated answer addresses the original question. RAGAS computes it by generating multiple synthetic questions from the answer and measuring their similarity to the original question. A high score means the answer directly addresses what was asked without unnecessary information.
+
+Context recall measures how well the retrieved context covers the information needed to answer the question, evaluated against a ground truth reference answer. It checks what fraction of the ground truth answer's claims are present in the retrieved context.
+
+Context precision measures whether the retrieved context is focused and relevant, penalizing the retrieval of irrelevant passages. It checks what proportion of the retrieved chunks are actually relevant to answering the question.
+
+RAGAS evaluation requires the following inputs for each sample: user_input (the question), response (the generated answer), retrieved_contexts (a list of retrieved passage strings), and optionally reference (the ground truth answer, required for context_recall). These are packaged into SingleTurnSample objects within an EvaluationDataset.
+
+
+Guardrails AI
+===============
+
+Guardrails AI is an open-source Python framework for adding validation, safety checks, and structured output enforcement to LLM applications. It allows developers to define custom validators that inspect LLM outputs and take configurable actions when validation fails, such as fixing the output, retrying, or raising an error.
+
+Custom validators in Guardrails AI are created by subclassing the Validator base class and decorating with @register_validator. The validate() method implements the check logic and returns PassResult (with optional value_override for fixes) or FailResult (with an error message). The on_fail parameter in the validator constructor determines the action on failure.
+
+OnFailAction options in Guardrails AI include: FIX (replace the output with a corrected version), REASK (retry the LLM call with feedback), EXCEPTION (raise a ValidationError), FILTER (remove the failing field), and NOOP (do nothing, just log). The on_fail parameter must be passed to the validator constructor, not to Guard.use().
+
+PII (Personally Identifiable Information) refers to any data that can identify a specific individual, such as names, email addresses, phone numbers, Social Security Numbers, and credit card numbers. Detecting and redacting PII in LLM responses is critical for compliance with privacy regulations like GDPR and HIPAA.
+
+Structured output validation ensures that LLM responses conform to expected schemas such as JSON objects with specific fields and types. This is important for downstream systems that parse LLM outputs programmatically. Guardrails AI can validate and auto-repair malformed JSON, strip markdown code fences, fix quote styles, and remove trailing commas.
+
+
+AI Safety and Ethics
+======================
+
+Constitutional AI is a technique developed by Anthropic where a model is given a set of principles (a "constitution") to follow. The model uses self-critique and revision to improve its responses according to these principles, reducing harmful outputs without requiring human feedback for every example.
+
+Common AI safety concerns with large language models include: hallucination (generating plausible but false information), toxicity (generating harmful or offensive content), bias (reflecting and amplifying societal biases), PII leakage (exposing private information from training data), and jailbreaking (users bypassing safety guidelines through adversarial prompts).

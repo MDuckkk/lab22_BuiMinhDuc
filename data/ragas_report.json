@@ -1,0 +1,15 @@
+{
+  "prompt_v1_scores": {
+    "faithfulness": 0.956,
+    "answer_relevancy": 0.8969420836766244,
+    "context_recall": 0.98,
+    "context_precision": 0.982993197190136
+  },
+  "prompt_v2_scores": {
+    "faithfulness": 0.8487607300107299,
+    "answer_relevancy": 0.8763172933857518,
+    "context_recall": 0.98,
+    "context_precision": 0.9833333332453332
+  },
+  "target_met": true
+}
